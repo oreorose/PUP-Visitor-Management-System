@@ -52,7 +52,7 @@ ID_TYPES = [
 
 
 def timestamp() -> str:
-    return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %z")
+    return datetime.now().astimezone().strftime("%Y/%m/%d %I:%M %p")
 
 
 def today_string() -> str:
