@@ -4,7 +4,7 @@ Run: python pup_visitor_management.py
 The SQLite database is created beside this source file when first launched.
 """
 from __future__ import annotations
-
+ 
 import csv
 import re
 import sqlite3
@@ -12,7 +12,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 from datetime import datetime
 from pathlib import Path
-
+ 
 APP_TITLE = "PUP | Visitor Management System"
 DB_PATH = Path(__file__).resolve().with_name("pup_visitor_management.db")
 MAROON = "#800000"
@@ -24,7 +24,7 @@ PAPER = "#FAF9F6"
 INK = "#292524"
 MUTED = "#716B64"
 BORDER = "#E7DFD2"
-
+ 
 PURPOSES = [
     "General Campus Visitor / Guest",
     "Administrative Office Transaction / Transferring Inquiries",
@@ -39,29 +39,29 @@ PURPOSES = [
     "Official Guest / Institutional Partner",
 ]
 ID_TYPES = ["National ID", "Passport", "Driver's License", "UMID", "PhilHealth ID", "Voter's ID", "Other"]
-
-
+ 
+ 
 def timestamp() -> str:
     return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %z")
-
-
+ 
+ 
 def today_string() -> str:
     return datetime.now().astimezone().strftime("%Y-%m-%d")
-
-
+ 
+ 
 class Database:
     """SQLite data-access layer. All user values are passed as SQL parameters."""
     def __init__(self, path: Path | str = DB_PATH):
         self.path = str(path)
         self.initialize()
-
+ 
     def connect(self):
         con = sqlite3.connect(self.path, timeout=10)
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys = ON")
         con.execute("PRAGMA busy_timeout = 10000")
         return con
-
+ 
     def initialize(self):
         with self.connect() as con:
             con.executescript("""
@@ -116,7 +116,7 @@ class Database:
             # Seed the required dropdown lookup values. Existing custom rows are retained.
             for purpose in PURPOSES:
                 con.execute("INSERT OR IGNORE INTO purposes(purpose_name) VALUES (?)", (purpose,))
-
+ 
     @staticmethod
     def _validate_identity(data):
         required = ("name", "contact", "id_type", "id_number")
@@ -129,34 +129,34 @@ class Database:
             raise ValueError("Contact number must contain 7 to 15 digits.")
         if len(data["id_number"].strip()) < 3:
             raise ValueError("Identification number must contain at least three characters.")
-
+ 
     def list_purposes(self, active_only=False):
         with self.connect() as con:
             sql = "SELECT purpose_id,purpose_name,is_active FROM purposes"
             if active_only:
                 sql += " WHERE is_active=1"
             return con.execute(sql + " ORDER BY purpose_id").fetchall()
-
+ 
     def add_purpose(self, name):
         with self.connect() as con:
             con.execute("INSERT INTO purposes(purpose_name) VALUES(?)", (name.strip(),))
-
+ 
     def update_purpose(self, purpose_id, name):
         with self.connect() as con:
             con.execute("UPDATE purposes SET purpose_name=? WHERE purpose_id=?", (name.strip(), purpose_id))
-
+ 
     def set_purpose_active(self, purpose_id, active):
         with self.connect() as con:
             cur = con.execute("UPDATE purposes SET is_active=? WHERE purpose_id=?", (int(active), purpose_id))
             if not cur.rowcount:
                 raise ValueError("The selected purpose no longer exists.")
-
+ 
     def delete_purpose(self, purpose_id):
         with self.connect() as con:
             cur = con.execute("DELETE FROM purposes WHERE purpose_id=?", (purpose_id,))
             if not cur.rowcount:
                 raise ValueError("The selected purpose no longer exists.")
-
+ 
     def list_visitors(self, search=""):
         sql = "SELECT * FROM visitors WHERE 1=1"
         args = []
@@ -167,7 +167,7 @@ class Database:
         sql += " ORDER BY full_name COLLATE NOCASE"
         with self.connect() as con:
             return con.execute(sql, args).fetchall()
-
+ 
     def create_visitor(self, data):
         self._validate_identity(data)
         with self.connect() as con:
@@ -176,7 +176,7 @@ class Database:
                 (data["name"].strip(), data["contact"].strip(), data.get("organization", "").strip(),
                  data["id_type"].strip(), data["id_number"].strip(), timestamp(), timestamp()))
             return cur.lastrowid
-
+ 
     def update_visitor(self, visitor_id, data):
         self._validate_identity(data)
         with self.connect() as con:
@@ -186,13 +186,13 @@ class Database:
                  data["id_type"].strip(), data["id_number"].strip(), timestamp(), visitor_id))
             if not cur.rowcount:
                 raise ValueError("The selected visitor no longer exists.")
-
+ 
     def delete_visitor(self, visitor_id):
         with self.connect() as con:
             cur = con.execute("DELETE FROM visitors WHERE visitor_id=?", (visitor_id,))
             if not cur.rowcount:
                 raise ValueError("The selected visitor no longer exists.")
-
+ 
     def _get_or_create_visitor(self, con, data):
         row = con.execute("""SELECT visitor_id FROM visitors WHERE identification_type=?
             AND identification_number=? COLLATE NOCASE""", (data["id_type"].strip(), data["id_number"].strip())).fetchone()
@@ -206,7 +206,7 @@ class Database:
             (data["name"].strip(), data["contact"].strip(), data.get("organization", "").strip(),
              data["id_type"].strip(), data["id_number"].strip(), timestamp(), timestamp()))
         return cur.lastrowid
-
+ 
     def register_visit(self, data):
         self._validate_identity(data)
         if not data.get("purpose_id") or not data.get("office", "").strip():
@@ -220,14 +220,14 @@ class Database:
                 time_in,visit_status,remarks) VALUES(?,?,?,?,?,'INSIDE',?)""",
                 (visitor_id, data["purpose_id"], data.get("person", "").strip(), data["office"].strip(), timestamp(), data.get("remarks", "").strip()))
             return cur.lastrowid
-
+ 
     def time_out(self, visit_id):
         with self.connect() as con:
             cur = con.execute("""UPDATE visits SET time_out=?,visit_status='COMPLETED'
                 WHERE visit_id=? AND visit_status='INSIDE' AND time_out IS NULL""", (timestamp(), visit_id))
             if cur.rowcount != 1:
                 raise ValueError("This visit is no longer active. Refresh the records and try again.")
-
+ 
     def list_visits(self, search="", status="All"):
         sql = """SELECT v.visit_id,v.visitor_id,v.purpose_id,p.full_name,p.contact_number,p.organization,
             p.identification_type,p.identification_number,pu.purpose_name,v.person_to_visit,v.office_to_visit,
@@ -243,7 +243,7 @@ class Database:
         sql += " ORDER BY v.visit_id DESC"
         with self.connect() as con:
             return con.execute(sql, args).fetchall()
-
+ 
     def update_visit(self, visit_id, data):
         self._validate_identity(data)
         if not data.get("purpose_id") or not data.get("office", "").strip():
@@ -273,13 +273,13 @@ class Database:
                 raise ValueError("This change would create two active visits for the same visitor.")
             con.execute("""UPDATE visits SET visitor_id=?,purpose_id=?,person_to_visit=?,office_to_visit=?,remarks=?
                 WHERE visit_id=?""", (visitor_id, data["purpose_id"], data.get("person", "").strip(), data["office"].strip(), data.get("remarks", "").strip(), visit_id))
-
+ 
     def delete_visit(self, visit_id):
         with self.connect() as con:
             cur = con.execute("DELETE FROM visits WHERE visit_id=?", (visit_id,))
             if not cur.rowcount:
                 raise ValueError("The selected visit no longer exists.")
-
+ 
     def dashboard_stats(self):
         with self.connect() as con:
             total = con.execute("SELECT COUNT(*) FROM visits WHERE substr(time_in,1,10)=?", (today_string(),)).fetchone()[0]
@@ -287,8 +287,8 @@ class Database:
             completed = con.execute("SELECT COUNT(*) FROM visits WHERE visit_status='COMPLETED' AND substr(time_in,1,10)=?", (today_string(),)).fetchone()[0]
             unique = con.execute("SELECT COUNT(*) FROM visitors").fetchone()[0]
             return total, inside, completed, unique
-
-
+ 
+ 
 class VisitorManagementApp(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -305,7 +305,7 @@ class VisitorManagementApp(tk.Tk):
         self._build_header()
         self._build_notebook()
         self.refresh_all()
-
+ 
     def _configure_styles(self):
         s = ttk.Style(self)
         try: s.theme_use("clam")
@@ -328,7 +328,7 @@ class VisitorManagementApp(tk.Tk):
         s.map("TNotebook.Tab", background=[("selected", MAROON)], foreground=[("selected", WHITE)])
         s.configure("TEntry", padding=6)
         s.configure("TCombobox", padding=6)
-
+ 
     def _build_header(self):
         header = tk.Frame(self, bg=MAROON, height=104, highlightbackground=GOLD, highlightthickness=0)
         header.pack(fill="x"); header.pack_propagate(False)
@@ -338,18 +338,18 @@ class VisitorManagementApp(tk.Tk):
         tk.Label(brand, text="VISITOR MANAGEMENT SYSTEM", bg=MAROON, fg=WHITE, font=("Segoe UI", 19, "bold")).pack(anchor="w")
         tk.Label(brand, text="POLYTECHNIC UNIVERSITY OF THE PHILIPPINES  |  CAMPUS ENTRANCE MONITORING", bg=MAROON, fg="#F4E7C5", font=("Segoe UI", 9)).pack(anchor="w", pady=(4, 0))
         tk.Label(header, text="GUARDHOUSE\nVISITOR CONTROL DESK", bg=MAROON, fg=WHITE, justify="right", font=("Segoe UI", 10, "bold")).pack(side="right", padx=28)
-
+ 
     def _build_notebook(self):
         self.nb = ttk.Notebook(self); self.nb.pack(fill="both", expand=True, padx=18, pady=16)
         self.tabs = {}
         for key, title in [("dashboard", "Dashboard"), ("register", "Visitor Registration"), ("visits", "Visit Records"), ("visitors", "Visitor Directory"), ("purposes", "Purpose Lookup")]:
             frame = ttk.Frame(self.nb, padding=17); self.tabs[key] = frame; self.nb.add(frame, text=title)
         self._build_dashboard(); self._build_registration(); self._build_visits(); self._build_visitors(); self._build_purposes()
-
+ 
     def _section(self, parent, title, subtitle):
         ttk.Label(parent, text=title, style="Heading.TLabel").pack(anchor="w")
         ttk.Label(parent, text=subtitle, style="Muted.TLabel").pack(anchor="w", pady=(3, 12))
-
+ 
     def _tree(self, parent, columns, specs, height=12):
         frame = ttk.Frame(parent); frame.pack(fill="both", expand=True)
         tree = ttk.Treeview(frame, columns=columns, show="headings", selectmode="browse", height=height)
@@ -361,7 +361,7 @@ class VisitorManagementApp(tk.Tk):
         tree.grid(row=0, column=0, sticky="nsew"); y.grid(row=0, column=1, sticky="ns"); x.grid(row=1, column=0, sticky="ew")
         frame.rowconfigure(0, weight=1); frame.columnconfigure(0, weight=1)
         return tree
-
+ 
     def _build_dashboard(self):
         p = self.tabs["dashboard"]
         self._section(p, "Guardhouse Overview", "Current campus visitor activity and daily entrance monitoring.")
@@ -379,7 +379,7 @@ class VisitorManagementApp(tk.Tk):
         ttk.Button(bar, text="Refresh Dashboard", command=self.refresh_all).pack(side="left", padx=8)
         ttk.Label(p, text="VISITORS CURRENTLY INSIDE", foreground=MAROON, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(2, 8))
         self.dashboard_tree = self._tree(p, ("id", "name", "purpose", "office", "timein"), [("id", "Visit ID", 80), ("name", "Visitor Name", 220), ("purpose", "Purpose of Visit", 390), ("office", "Office / Destination", 240), ("timein", "Time-In", 190)], 10)
-
+ 
     def _build_registration(self):
         p = self.tabs["register"]
         self._section(p, "Visitor Registration & Time-In", "Enter visitor details. The system records the time-in when registration is confirmed.")
@@ -405,7 +405,7 @@ class VisitorManagementApp(tk.Tk):
         buttons = ttk.Frame(body); buttons.grid(row=6, column=0, columnspan=2, sticky="w", pady=5)
         ttk.Button(buttons, text="Confirm Registration / Time-In", style="Primary.TButton", command=self.register_visit).pack(side="left")
         ttk.Button(buttons, text="Clear Form", command=self.clear_registration).pack(side="left", padx=8)
-
+ 
     def _build_visits(self):
         p = self.tabs["visits"]
         self._section(p, "Visit Records", "Search visit transactions, update visit details, record time-out, or delete a transaction.")
@@ -423,7 +423,7 @@ class VisitorManagementApp(tk.Tk):
         ttk.Button(actions, text="Record Time-Out", style="Primary.TButton", command=self.record_timeout).pack(side="left")
         ttk.Button(actions, text="Update Selected", command=self.edit_visit).pack(side="left", padx=7)
         ttk.Button(actions, text="Delete Selected", command=self.delete_visit).pack(side="left")
-
+ 
     def _build_visitors(self):
         p = self.tabs["visitors"]
         self._section(p, "Visitor Directory", "Manage the visitor master table. Existing visit history is retained when a visitor is updated.")
@@ -437,7 +437,7 @@ class VisitorManagementApp(tk.Tk):
         ttk.Button(actions, text="Update Selected", command=self.edit_visitor).pack(side="left", padx=7)
         ttk.Button(actions, text="Delete Selected", command=self.delete_visitor).pack(side="left")
         ttk.Label(actions, text="Visitors with visit history cannot be deleted (referential integrity).", style="Muted.TLabel").pack(side="right")
-
+ 
     def _build_purposes(self):
         p = self.tabs["purposes"]
         self._section(p, "Purpose of Visit Lookup Table", "The registration dropdown reads active purpose options directly from SQLite.")
@@ -453,7 +453,7 @@ class VisitorManagementApp(tk.Tk):
         ttk.Button(actions, text="Reactivate", command=lambda: self.set_purpose_active(True)).pack(side="left")
         ttk.Button(actions, text="Delete Unused", command=self.delete_purpose).pack(side="left", padx=7)
         ttk.Label(actions, text="A purpose linked to visit history cannot be deleted.", style="Muted.TLabel").pack(side="right")
-
+ 
     @staticmethod
     def validate_form(data):
         Database._validate_identity(data)
@@ -461,7 +461,7 @@ class VisitorManagementApp(tk.Tk):
             raise ValueError("Select a purpose of visit and enter the office or destination.")
         if len(data["office"].strip()) > 120: raise ValueError("Office / destination must not exceed 120 characters.")
         if len(data.get("person", "")) > 120: raise ValueError("Person to visit must not exceed 120 characters.")
-
+ 
     def form_data(self, editing=False):
         vars_ = self.edit_vars if editing else self.reg_vars
         pmap = self.edit_purpose_map if editing else self.purpose_map
@@ -471,7 +471,7 @@ class VisitorManagementApp(tk.Tk):
                 "remarks": (self.edit_remarks if editing else self.reg_remarks).get("1.0", "end").strip()}
         self.validate_form(data)
         return data
-
+ 
     def register_visit(self):
         try:
             data = self.form_data()
@@ -482,58 +482,58 @@ class VisitorManagementApp(tk.Tk):
         except ValueError as e: messagebox.showwarning("Validation", str(e), parent=self)
         except sqlite3.IntegrityError as e: messagebox.showerror("Data Integrity Error", f"The record conflicts with an existing database entry.\n\n{e}", parent=self)
         except sqlite3.Error as e: messagebox.showerror("Database Error", f"Unable to register visitor.\n\n{e}", parent=self)
-
+ 
     def clear_registration(self):
         for k, v in self.reg_vars.items(): v.set(ID_TYPES[0] if k == "id_type" else "")
         self.reg_remarks.delete("1.0", "end")
-
+ 
     def refresh_purpose_choices(self):
         rows = self.db.list_purposes(True)
         self.purpose_map = {r["purpose_name"]: r["purpose_id"] for r in rows}
         values = list(self.purpose_map)
         self.reg_widgets["purpose"]["values"] = values
         if self.reg_vars["purpose"].get() not in values: self.reg_vars["purpose"].set("")
-
+ 
     def refresh_dashboard(self):
         for var, val in zip(self.stat_vars, self.db.dashboard_stats()): var.set(f"{val:,}")
         for item in self.dashboard_tree.get_children(): self.dashboard_tree.delete(item)
         for r in self.db.list_visits(status="INSIDE"):
             self.dashboard_tree.insert("", "end", values=(r["visit_id"], r["full_name"], r["purpose_name"], r["office_to_visit"], r["time_in"]))
-
+ 
     def refresh_visits(self):
         for item in self.visit_tree.get_children(): self.visit_tree.delete(item)
         for r in self.db.list_visits(self.visit_search.get(), self.visit_filter.get()):
             self.visit_tree.insert("", "end", iid=str(r["visit_id"]), values=(r["visit_id"], r["full_name"], r["contact_number"], r["purpose_name"], r["office_to_visit"], r["time_in"], r["time_out"] or "—", r["visit_status"]))
-
+ 
     def refresh_visitors(self):
         for item in self.visitor_tree.get_children(): self.visitor_tree.delete(item)
         for r in self.db.list_visitors(self.visitor_search.get()):
             self.visitor_tree.insert("", "end", iid=str(r["visitor_id"]), values=(r["visitor_id"], r["full_name"], r["contact_number"], r["organization"], r["identification_type"], r["identification_number"], r["created_at"]))
-
+ 
     def refresh_purposes(self):
         for item in self.purpose_tree.get_children(): self.purpose_tree.delete(item)
         for r in self.db.list_purposes():
             self.purpose_tree.insert("", "end", iid=str(r["purpose_id"]), values=(r["purpose_id"], r["purpose_name"], "Active" if r["is_active"] else "Inactive"))
-
+ 
     def refresh_all(self):
         try:
             self.refresh_purpose_choices(); self.refresh_dashboard(); self.refresh_visits(); self.refresh_visitors(); self.refresh_purposes()
         except sqlite3.Error as e: messagebox.showerror("Database Error", str(e), parent=self)
-
+ 
     def selected_id(self, tree, label):
         sel = tree.selection()
         if not sel:
             messagebox.showwarning("No Selection", f"Select a {label} first.", parent=self); return None
         return int(sel[0])
-
+ 
     def clear_visit_search(self):
         self.visit_search.set(""); self.visit_filter.set("All"); self.refresh_visits()
-
+ 
     def selected_visit(self):
         vid = self.selected_id(self.visit_tree, "visit record")
         if vid is None: return None
         return next((r for r in self.db.list_visits() if r["visit_id"] == vid), None)
-
+ 
     def record_timeout(self):
         row = self.selected_visit()
         if not row: return
@@ -543,11 +543,11 @@ class VisitorManagementApp(tk.Tk):
         try:
             self.db.time_out(row["visit_id"]); messagebox.showinfo("Time-Out Recorded", f"Time-out recorded for {row['full_name']}.\n{timestamp()}", parent=self); self.refresh_all()
         except (ValueError, sqlite3.Error) as e: messagebox.showerror("Time-Out Error", str(e), parent=self)
-
+ 
     def edit_visit(self):
         row = self.selected_visit()
         if row: self.open_visit_editor(row)
-
+ 
     def open_visit_editor(self, row):
         win = tk.Toplevel(self); win.title(f"Update Visit #{row['visit_id']}"); win.geometry("700x700"); win.minsize(620, 620); win.configure(bg=PAPER); win.transient(self); win.grab_set()
         ttk.Label(win, text=f"UPDATE VISIT RECORD  |  #{row['visit_id']}", style="Heading.TLabel").pack(anchor="w", padx=22, pady=(20, 4))
@@ -578,14 +578,14 @@ class VisitorManagementApp(tk.Tk):
             except sqlite3.Error as e: messagebox.showerror("Database Error", str(e), parent=win)
         ttk.Button(buttons, text="Save Changes", style="Primary.TButton", command=save).pack(side="left")
         ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="left", padx=8)
-
+ 
     def delete_visit(self):
         row = self.selected_visit()
         if not row: return
         if messagebox.askyesno("Confirm Deletion", f"Permanently delete visit #{row['visit_id']} for {row['full_name']}?\nThis cannot be undone.", icon="warning", parent=self):
             try: self.db.delete_visit(row["visit_id"]); messagebox.showinfo("Deleted", "Visit transaction deleted.", parent=self); self.refresh_all()
             except (ValueError, sqlite3.Error) as e: messagebox.showerror("Delete Error", str(e), parent=self)
-
+ 
     def export_visits(self):
         rows = self.db.list_visits(self.visit_search.get(), self.visit_filter.get())
         if not rows:
@@ -599,13 +599,13 @@ class VisitorManagementApp(tk.Tk):
                 for r in rows: writer.writerow([r[c] for c in columns])
             messagebox.showinfo("Export Complete", f"{len(rows)} record(s) exported successfully.\n{path}", parent=self)
         except OSError as e: messagebox.showerror("Export Error", str(e), parent=self)
-
+ 
     def edit_visitor(self):
         vid = self.selected_id(self.visitor_tree, "visitor")
         if vid is None: return
         row = next((r for r in self.db.list_visitors() if r["visitor_id"] == vid), None)
         if row: self.open_visitor_editor(row)
-
+ 
     def open_visitor_editor(self, row=None):
         win = tk.Toplevel(self); win.title("Add Visitor" if row is None else f"Update Visitor #{row['visitor_id']}"); win.geometry("560x480"); win.configure(bg=PAPER); win.transient(self); win.grab_set()
         ttk.Label(win, text="VISITOR DETAILS", style="Heading.TLabel").pack(anchor="w", padx=22, pady=(20, 12))
@@ -630,7 +630,7 @@ class VisitorManagementApp(tk.Tk):
         buttons = ttk.Frame(body); buttons.grid(row=5, column=0, columnspan=2, sticky="w", pady=17)
         ttk.Button(buttons, text="Save Visitor", style="Primary.TButton", command=save).pack(side="left")
         ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="left", padx=8)
-
+ 
     def delete_visitor(self):
         vid = self.selected_id(self.visitor_tree, "visitor")
         if vid is None: return
@@ -638,12 +638,12 @@ class VisitorManagementApp(tk.Tk):
         try: self.db.delete_visitor(vid); messagebox.showinfo("Deleted", "Visitor profile deleted.", parent=self); self.refresh_visitors()
         except sqlite3.IntegrityError: messagebox.showwarning("Deletion Restricted", "This visitor has visit history and cannot be deleted. This protects historical records.", parent=self)
         except (ValueError, sqlite3.Error) as e: messagebox.showerror("Delete Error", str(e), parent=self)
-
+ 
     def selected_purpose(self):
         pid = self.selected_id(self.purpose_tree, "purpose")
         if pid is None: return None
         return next((r for r in self.db.list_purposes() if r["purpose_id"] == pid), None)
-
+ 
     def add_purpose(self):
         name = self.purpose_name.get().strip()
         if len(name) < 3: messagebox.showwarning("Validation", "Purpose name must contain at least 3 characters.", parent=self); return
@@ -651,7 +651,7 @@ class VisitorManagementApp(tk.Tk):
         try: self.db.add_purpose(name); self.purpose_name.set(""); self.refresh_all(); messagebox.showinfo("Added", "Purpose added to the lookup table.", parent=self)
         except sqlite3.IntegrityError: messagebox.showwarning("Duplicate Purpose", "That purpose already exists.", parent=self)
         except sqlite3.Error as e: messagebox.showerror("Database Error", str(e), parent=self)
-
+ 
     def edit_purpose(self):
         row = self.selected_purpose()
         if not row: return
@@ -661,7 +661,7 @@ class VisitorManagementApp(tk.Tk):
         try: self.db.update_purpose(row["purpose_id"], new_name); self.refresh_all(); messagebox.showinfo("Updated", "Purpose name updated.", parent=self)
         except sqlite3.IntegrityError: messagebox.showwarning("Duplicate Purpose", "That purpose name already exists.", parent=self)
         except sqlite3.Error as e: messagebox.showerror("Database Error", str(e), parent=self)
-
+ 
     def set_purpose_active(self, active):
         row = self.selected_purpose()
         if not row: return
@@ -670,7 +670,7 @@ class VisitorManagementApp(tk.Tk):
         if not messagebox.askyesno("Confirm", f"Are you sure you want to {verb} '{row['purpose_name']}'?", parent=self): return
         try: self.db.set_purpose_active(row["purpose_id"], active); self.refresh_all(); messagebox.showinfo("Updated", f"Purpose {verb}d successfully.", parent=self)
         except sqlite3.Error as e: messagebox.showerror("Database Error", str(e), parent=self)
-
+ 
     def delete_purpose(self):
         row = self.selected_purpose()
         if not row: return
@@ -678,8 +678,8 @@ class VisitorManagementApp(tk.Tk):
         try: self.db.delete_purpose(row["purpose_id"]); self.refresh_all(); messagebox.showinfo("Deleted", "Purpose deleted from lookup table.", parent=self)
         except sqlite3.IntegrityError: messagebox.showwarning("Deletion Restricted", "This purpose is referenced by existing visits. Deactivate it instead.", parent=self)
         except (ValueError, sqlite3.Error) as e: messagebox.showerror("Delete Error", str(e), parent=self)
-
-
+ 
+ 
 if __name__ == "__main__":
     try:
         app = VisitorManagementApp()
